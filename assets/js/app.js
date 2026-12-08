@@ -471,6 +471,12 @@ function renderHero() {
   // R35 forward test: on down nights for the Nasdaq-100 futures, a caution labelled as an observation under test
   const nqC = obj(obj(t.futures).caution);
   const nqNote = nqC.text ? `<b>Down night.</b> ${esc(nqC.text)} ` : '';
+  // S9 (program 2026-12): the pick is on a Russell add list that takes effect after this session's close — a caution, never a pick change.
+  // At most one caution sentence fits the bottom-anchored hero (two overflow it on phones and 1280-1366 px laptops), so on a stand-aside
+  // day, a down night or a close-only morning it opens the "Russell addition" line below the hero instead
+  const ruC = obj(top.russell);
+  const closeOnly = top.model_used === 'm0' && t.run === 'morning';
+  const ruNote = ruC.text && !nqC.text && !closeOnly ? `<b>Russell addition.</b> ${esc(ruC.text)} ` : '';
   // R37's prior-day tick (off unless switched on): which higher-ranked names it passed over because they fell yesterday
   const passed = one ? arr(obj(one.prior_day).passed_over) : [];
   const passNote = passed.length ? `Passed over ${passed.map((x) => `${esc(x.symbol)} (${esc(pct(x.r1, 1, true))} yesterday)`).join(', ')} under the prior-day rule. ` : '';
@@ -481,9 +487,9 @@ function renderHero() {
     : one && one.stand_aside && oneHit != null
     ? `${standNote}${passNote}The ${esc(probN)}% is how often the ONE fell 5%+ open to close on ${one.tier && isNum(tierRec.hit) ? `${esc(one.tier)}-conviction days` : 'its days'} in the walk-forward backtest. History, not a promise.`
     : oneHit != null
-    ? `${standNote}${nqNote}${passNote}How often the ONE <b>fell 5%+ from open to close</b> on ${one.tier && isNum(tierRec.hit) ? `<b>${esc(one.tier)}-conviction</b> days` : 'its days'} in the walk-forward backtest (${esc(int(isNum(tierRec.days) && one.tier ? tierRec.days : oneRec.days))} days${one.tier && isNum(oneRec.hit) ? `; all days ${esc(pct(oneRec.hit, 0))}` : ''}${isNum(oneBase) ? `; a typical $100K-shortable stock ${esc(pct(oneBase, 1))}` : ''}). ${(() => { const r = one.tier && isNum(tierRec.hit) ? tierRec : oneRec; return isNum(r.pump) ? `It <b>rose 5%+</b> instead on ${esc(pct(r.pump, 0))} of those days${isNum(r.net_100000) ? ` and a short ${esc(shortPL(r.net_100000))} per trade after est. $100K costs` : ''}. ` : ''; })()}${top.model_used === 'm0' && t.run === 'morning' ? 'Scored close-only today (the pre-market check did not pass). ' : ''}History, not a promise.`
+    ? `${standNote}${nqNote}${ruNote}${passNote}How often the ONE <b>fell 5%+ from open to close</b> on ${one.tier && isNum(tierRec.hit) ? `<b>${esc(one.tier)}-conviction</b> days` : 'its days'} in the walk-forward backtest (${esc(int(isNum(tierRec.days) && one.tier ? tierRec.days : oneRec.days))} days${one.tier && isNum(oneRec.hit) ? `; all days ${esc(pct(oneRec.hit, 0))}` : ''}${isNum(oneBase) ? `; a typical $100K-shortable stock ${esc(pct(oneBase, 1))}` : ''}). ${(() => { const r = one.tier && isNum(tierRec.hit) ? tierRec : oneRec; return isNum(r.pump) ? `It <b>rose 5%+</b> instead on ${esc(pct(r.pump, 0))} of those days${isNum(r.net_100000) ? ` and a short ${esc(shortPL(r.net_100000))} per trade after est. $100K costs` : ''}. ` : ''; })()}${top.model_used === 'm0' && t.run === 'morning' ? 'Scored close-only today (the pre-market check did not pass). ' : ''}History, not a promise.`
     : isNum(base)
-    ? `${standNote}${nqNote}${passNote}The model's odds of a <b>5%+ drop from open to close</b> this session — <b>${esc(liftTxt(top.lift))}</b> the ${esc(pct(base, 1))} base rate for an average eligible name.`
+    ? `${standNote}${nqNote}${ruNote}${passNote}The model's odds of a <b>5%+ drop from open to close</b> this session — <b>${esc(liftTxt(top.lift))}</b> the ${esc(pct(base, 1))} base rate for an average eligible name.`
     : 'The model\'s odds of a <b>5%+ drop from open to close</b> this session. Base rate not reported in this feed.';
   setHTML(titleWrap, `
     <div>
@@ -631,6 +637,17 @@ function heroSub(p) {
   // R35: on a stand-aside day the down-night caution sits here (the hero keeps only the headline; phones overlapped)
   const nqTxt = obj(obj(obj(S.today).futures).caution).text;
   if (p.one && p.one.stand_aside && nqTxt) rec.push(`<p class="hero-sub__line"><span class="eyebrow">Down night</span><span>${esc(nqTxt)}</span></p>`);
+  // S9: the Russell lists it joins and, for the ONE, the name recorded beside it (on a stand-aside day the caution itself sits here)
+  const ru = obj(p.russell);
+  if (arr(ru.lists).length) {
+    const nx = obj(ru.next_non_addition);
+    const stand = !!(p.one && p.one.stand_aside);
+    const closeOnly = p.model_used === 'm0' && obj(S.today).run === 'morning';
+    const inHero = !stand && !nqTxt && !closeOnly;             // the same test as the hero's ruNote
+    const leadTxt = inHero ? '' : stand ? (ru.note || ru.text) : (ru.text || ru.note);
+    const lead = leadTxt ? `${esc(leadTxt)} · ` : '';
+    rec.push(`<p class="hero-sub__line"><span class="eyebrow">Russell addition</span><span>${lead}on the ${esc(arr(ru.lists).join(' and '))} add list${arr(ru.lists).length > 1 ? 's' : ''}, effective after this session's close${ru.lists_dated ? ` (lists dated ${esc(fmtDay(ru.lists_dated, { weekday: false }))})` : ''}${nx.symbol ? ` · the next name in the ONE's order that is not being added, <b>${esc(nx.symbol)}</b>, is recorded beside it, not a pick change` : ''}</span></p>`);
+  }
   // R44: on a weak-tape day, the record behind the stand-aside (the hero keeps only the headline)
   const tp = obj(obj(p.one).tape);
   if (tp.weak) {
@@ -658,7 +675,9 @@ function heroSub(p) {
     const tapeTxt = weak && isNum(ctA.n_up10) && isNum(ctD.n_up10)
       ? ` · weak tape today: the stand-aside rule covers the ONE only — after such days the classic rose 10%+ on ${esc(int(ctA.n_up10))} of ${esc(int(ctA.n))} sessions last year (${esc(pct(ctA.up10, 0))}, vs ${esc(pct(obj(obj(ct.confirm).K).up10, 0))} on other days) but ${esc(int(ctD.n_up10))} of ${esc(int(ctD.n))} the year before (no different) — mixed`
       : '';
-    rec.push(`<p class="hero-sub__line"><span class="eyebrow">Classic pick</span>${same ? `<b>${esc(cl.symbol)}</b>` : `<button type="button" class="tk" data-open="${esc(cl.symbol)}">${esc(cl.symbol)}</button>`}<span>the early-October rule (1–12 Oct): highest dump odds among all publishable names, any size${isNum(cc.capacity) ? ` — absorbs about ${esc(money(cc.capacity))}` : ''}${sameTxt}${isNum(cr.hit) ? ` · walk-forward: fell 5%+ on ${esc(pct(cr.hit, 0))} of ${esc(int(cr.days))} sessions, averaged ${esc(pct(cr.mean_oc, 1, true))}${isNum(cr.squeeze) ? `, spiked 20%+ above the open on ${esc(pct(cr.squeeze, 0))}` : ''}${isNum(cres.up10) ? `, rose 10%+ on about ${esc(pct(cres.up10, 0))}` : ''}` : ''}${tapeTxt}</span></p>`);
+    // S9: the classic on a Russell add list on the session the lists take effect (a caution, never a change to it)
+    const ruTxt = arr(obj(cc.russell).lists).length ? " · on a Russell add list that takes effect after this session's close: index funds buy it in the closing auction" : '';
+    rec.push(`<p class="hero-sub__line"><span class="eyebrow">Classic pick</span>${same ? `<b>${esc(cl.symbol)}</b>` : `<button type="button" class="tk" data-open="${esc(cl.symbol)}">${esc(cl.symbol)}</button>`}<span>the early-October rule (1–12 Oct): highest dump odds among all publishable names, any size${isNum(cc.capacity) ? ` — absorbs about ${esc(money(cc.capacity))}` : ''}${sameTxt}${isNum(cr.hit) ? ` · walk-forward: fell 5%+ on ${esc(pct(cr.hit, 0))} of ${esc(int(cr.days))} sessions, averaged ${esc(pct(cr.mean_oc, 1, true))}${isNum(cr.squeeze) ? `, spiked 20%+ above the open on ${esc(pct(cr.squeeze, 0))}` : ''}${isNum(cres.up10) ? `, rose 10%+ on about ${esc(pct(cres.up10, 0))}` : ''}` : ''}${tapeTxt}${ruTxt}</span></p>`);
   }
   if (!chip && !bits.length && !size && !rec.length) return '';
   return `<div class="hero-sub reveal">${chip ? `<div class="hero-sub__chip">${chip}</div>` : ''}${bits.join('')}<div id="hero-size">${size}</div>${rec.join('')}</div>`;
